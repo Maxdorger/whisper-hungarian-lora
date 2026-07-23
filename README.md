@@ -23,7 +23,7 @@ A **LoRA fine-tuned** Whisper `large-v3` model optimized for the Hungarian langu
 
 This repository contains the **CTranslate2-converted FP16** version for use with the popular [`faster-whisper`](https://github.com/SYSTRAN/faster-whisper) library, plus the **original PEFT LoRA adapter** (in `adapter/`) for anyone who wants to merge onto the base model themselves — e.g. for **MLX**, vanilla `transformers`, or further fine-tuning.
 
-> **Note on the repository name:** despite the historical `-turbo-` in the repo ID, the base model is **`openai/whisper-large-v3`** (32 decoder layers, 128 mel bins) — not the 4-layer turbo variant. The repo name is kept to avoid breaking existing integrations.
+> **Note:** this model was previously published as `whisper-large-v3-turbo-hungarian-lora` and was **renamed** to reflect its true base — **`openai/whisper-large-v3`** (32 decoder layers, 128 mel bins), *not* the 4-layer turbo variant. The old name still redirects here, so existing links and downloads keep working.
 
 ---
 
@@ -43,7 +43,7 @@ pip install faster-whisper
 ```python
 from faster_whisper import WhisperModel
 
-model_id = "Maxdorger29/whisper-large-v3-turbo-hungarian-lora"
+model_id = "Maxdorger29/whisper-large-v3-hungarian-lora"
 model = WhisperModel(model_id, device="cuda", compute_type="float16")
 
 segments, info = model.transcribe("magyar_hang_minta.wav", language="hu", beam_size=5)
@@ -63,7 +63,7 @@ from transformers import WhisperForConditionalGeneration, WhisperProcessor
 from peft import PeftModel
 
 base = WhisperForConditionalGeneration.from_pretrained("openai/whisper-large-v3")
-model = PeftModel.from_pretrained(base, "Maxdorger29/whisper-large-v3-turbo-hungarian-lora", subfolder="adapter")
+model = PeftModel.from_pretrained(base, "Maxdorger29/whisper-large-v3-hungarian-lora", subfolder="adapter")
 merged = model.merge_and_unload()
 
 processor = WhisperProcessor.from_pretrained("openai/whisper-large-v3")
@@ -102,7 +102,7 @@ python convert.py --torch-name-or-path ./whisper-large-v3-hu-merged --mlx-path .
 
 ## Links
 
-- **Hugging Face (Model Weights):** [huggingface.co/Maxdorger29/whisper-large-v3-turbo-hungarian-lora](https://huggingface.co/Maxdorger29/whisper-large-v3-turbo-hungarian-lora)
+- **Hugging Face (Model Weights):** [huggingface.co/Maxdorger29/whisper-large-v3-hungarian-lora](https://huggingface.co/Maxdorger29/whisper-large-v3-hungarian-lora)
 - **GitHub (Issues & Discussion):** [github.com/Maxdorger/whisper-hungarian-lora](https://github.com/Maxdorger/whisper-hungarian-lora)
 
 ## Companion Model (F5-TTS)
