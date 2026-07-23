@@ -17,6 +17,8 @@ base_model: openai/whisper-large-v3
 
 # Whisper Large-v3 — Hungarian LoRA (CTranslate2)
 
+[![Ko-fi](https://img.shields.io/badge/☕%20Support%20this%20project-Ko--fi-ff5f5f?logo=ko-fi&logoColor=white)](https://ko-fi.com/maxdorger29) &nbsp; If this Hungarian ASR model helps your project, a coffee keeps the GPUs training. 🙏
+
 A **LoRA fine-tuned** Whisper `large-v3` model optimized for the Hungarian language. This model reduces common recognition inaccuracies and hallucinations of the base model on Hungarian speech (special Hungarian characters, native names, silence hallucinations).
 
 This repository contains the **CTranslate2-converted FP16** version for use with the popular [`faster-whisper`](https://github.com/SYSTRAN/faster-whisper) library, plus the **original PEFT LoRA adapter** (in `adapter/`) for anyone who wants to merge onto the base model themselves — e.g. for **MLX**, vanilla `transformers`, or further fine-tuning.
