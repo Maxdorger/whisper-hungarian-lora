@@ -10,56 +10,93 @@ tags:
 - speech-recognition
 - automatic-speech-recognition
 - lora
+- peft
 pipeline_tag: automatic-speech-recognition
-base_model: openai/whisper-large-v3-turbo
+base_model: openai/whisper-large-v3
 ---
 
-# Whisper Large v3 Turbo — Hungarian LoRA (CTranslate2)
+# Whisper Large-v3 — Hungarian LoRA (CTranslate2)
 
-A **LoRA fine-tuned** Whisper `large-v3-turbo` model specifically optimized for the Hungarian language. This model corrects common recognition inaccuracies and hallucinations present in the official base model (e.g., special Hungarian characters, native names, and complex grammar).
+A **LoRA fine-tuned** Whisper `large-v3` model optimized for the Hungarian language. This model reduces common recognition inaccuracies and hallucinations of the base model on Hungarian speech (special Hungarian characters, native names, silence hallucinations).
 
-This repository contains the **CTranslate2 accelerated (quantized)** version, which is perfectly suited for use with the popular `faster-whisper` Python library for real-time (streaming) or batch transcription with exceptionally low VRAM requirements.
+This repository contains the **CTranslate2-converted FP16** version for use with the popular [`faster-whisper`](https://github.com/SYSTRAN/faster-whisper) library, plus the **original PEFT LoRA adapter** (in `adapter/`) for anyone who wants to merge onto the base model themselves — e.g. for **MLX**, vanilla `transformers`, or further fine-tuning.
+
+> **Note on the repository name:** despite the historical `-turbo-` in the repo ID, the base model is **`openai/whisper-large-v3`** (32 decoder layers, 128 mel bins) — not the 4-layer turbo variant. The repo name is kept to avoid breaking existing integrations.
 
 ---
 
 ## Highlights
 
-- **Optimized for Hungarian:** Fixes hallucinations from the OpenAI base model (like hallucinating words during silence).
-- **Extreme Inference Speed:** Powered by the CTranslate2 engine with 8-bit quantization, it transcribes minutes of audio in seconds.
-- **Low VRAM:** Low memory footprint (~1.6 GB), comfortably running on 4GB-8GB VRAM GPUs alongside models like F5-TTS.
-- **Perfect Match for F5-TTS:** Highly recommended for generating automatic reference text (`ref_text`) for F5-TTS voice cloning, which is highly sensitive to transcription inaccuracies.
+- **Optimized for Hungarian:** LoRA fine-tuned (r=32, alpha=64, q_proj/v_proj) on Hungarian speech
+- **Fast inference:** CTranslate2 engine; use `compute_type="float16"` (or `"int8_float16"` for lower VRAM)
+- **Two formats in one repo:** ready-to-run CT2 weights + the raw PEFT adapter for custom workflows
+- **Perfect match for F5-TTS:** recommended for generating accurate reference text (`ref_text`) for [Maxdorger29/f5-tts-hungarian](https://huggingface.co/Maxdorger29/f5-tts-hungarian) voice cloning
 
-## Quick Start (Python)
+## Quick Start (faster-whisper)
 
-To use the model natively, you need the `faster-whisper` package:
 ```bash
 pip install faster-whisper
 ```
 
-**Usage:**
 ```python
 from faster_whisper import WhisperModel
 
-# The model downloads automatically from Hugging Face
 model_id = "Maxdorger29/whisper-large-v3-turbo-hungarian-lora"
-
-# Enable float16 computation on GPU
 model = WhisperModel(model_id, device="cuda", compute_type="float16")
 
-segments, info = model.transcribe("magyar_hang_minta.wav", language="hu")
+segments, info = model.transcribe("magyar_hang_minta.wav", language="hu", beam_size=5)
 
-print(f"Detected language: {info.language} ({info.language_probability:.2f})")
 for segment in segments:
     print(f"[{segment.start:.2f}s -> {segment.end:.2f}s] {segment.text}")
 ```
 
-## Repository Overview
+Lower VRAM: `compute_type="int8_float16"`.
+
+## Using the LoRA adapter (transformers / PEFT)
+
+The `adapter/` folder contains the original PEFT artifacts (`adapter_model.safetensors`, ~60 MB). Merge onto the base model:
+
+```python
+from transformers import WhisperForConditionalGeneration, WhisperProcessor
+from peft import PeftModel
+
+base = WhisperForConditionalGeneration.from_pretrained("openai/whisper-large-v3")
+model = PeftModel.from_pretrained(base, "Maxdorger29/whisper-large-v3-turbo-hungarian-lora", subfolder="adapter")
+merged = model.merge_and_unload()
+
+processor = WhisperProcessor.from_pretrained("openai/whisper-large-v3")
+merged.save_pretrained("./whisper-large-v3-hu-merged")
+processor.save_pretrained("./whisper-large-v3-hu-merged")
+```
+
+### MLX conversion (Apple Silicon)
+
+After merging (above), convert the merged HF checkpoint with [mlx-examples/whisper](https://github.com/ml-explore/mlx-examples/tree/main/whisper) `convert.py`:
+
+```bash
+python convert.py --torch-name-or-path ./whisper-large-v3-hu-merged --mlx-path ./whisper-hu-mlx --dtype float16
+```
+
+## Training Details
+
+| Parameter | Value |
+|---|---|
+| **Base model** | `openai/whisper-large-v3` |
+| **Method** | PEFT LoRA (r=32, alpha=64, dropout=0.05) |
+| **Target modules** | `q_proj`, `v_proj` |
+| **Dataset** | Google FLEURS `hu_hu` (3,502 train+val / 905 test) |
+| **Export** | merged FP16 → CTranslate2 |
+
+## Repository Contents
 
 | File | Size | Description |
 |---|---|---|
-| `model.bin` | ~1.6 GB | CTranslate2 compatible FP16 model weights |
-| `config.json` | <1 KB | CTranslate2 configuration |
-| `vocabulary.json` | ~3 MB | Tokens and vocabulary |
+| `model.bin` | ~3.1 GB | CTranslate2 FP16 model weights (merged) |
+| `config.json` | <3 KB | CTranslate2 configuration |
+| `vocabulary.json` | ~1.1 MB | Tokens and vocabulary |
+| `preprocessor_config.json` | <1 KB | Feature extractor config (**128 mel bins** — required for correct loading) |
+| `adapter/adapter_model.safetensors` | ~60 MB | Original PEFT LoRA adapter |
+| `adapter/adapter_config.json` | <1 KB | PEFT adapter configuration |
 
 ## Links
 
@@ -68,19 +105,17 @@ for segment in segments:
 
 ## Companion Model (F5-TTS)
 
-We originally fine-tuned this model as the backend transcribing engine for the [**Maxdorger29/f5-tts-hungarian**](https://huggingface.co/Maxdorger29/f5-tts-hungarian) project, to provide millimeter-accurate reference texts (`ref_text`). For the highest quality voice cloning with F5-TTS, this model ensures your transcriptions are flawless.
+We originally fine-tuned this model as the transcription backend for [**Maxdorger29/f5-tts-hungarian**](https://huggingface.co/Maxdorger29/f5-tts-hungarian), providing accurate reference texts (`ref_text`) for voice cloning.
 
 ## Support the Project
 
-Training and fine-tuning open-source LLM/TTS/STT models requires significant GPU resources. If this Hungarian-optimized Whisper LoRA speeds up your workflow or projects, consider buying me a coffee to directly support the compute costs of future epochs! ☕ 
+Training and fine-tuning open-source TTS/STT models requires significant GPU resources. If this Hungarian-optimized Whisper LoRA speeds up your workflow, consider buying me a coffee — it directly supports the compute costs of future epochs! ☕
 
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20this%20project-ff5f5f?logo=ko-fi&logoColor=white)](https://ko-fi.com/maxdorger29)
 
 ## License
 
-This model and its fine-tuning weights are open for use (MIT License for the optimization scripts and weights), provided usage does not violate the original terms of the *OpenAI Whisper large-v3-turbo* model.
-
-For questions, pull requests, or better datasets, feel free to reach out on GitHub!
+MIT License for the fine-tuning weights and scripts, provided usage does not violate the original terms of the *OpenAI Whisper large-v3* model.
 
 ---
 *Fine-tuned for the Hungarian Open-Source AI Community.*
